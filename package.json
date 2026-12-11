@@ -1,0 +1,15 @@
+{
+  "name": "multitrack-relay",
+  "version": "0.1.0",
+  "description": "RTMP を受信して Enhanced Broadcasting (マルチトラック Enhanced RTMP) に変換し、複数の配信先へ送る GUI 付きリレー",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/bpm.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>multitrack-relay</title>
+<style>
+  :root {
+    --bg: #101216; --panel: #191c22; --panel2: #20242c; --line: #2c313b; --text: #e6e8ec; --dim: #969cab;
+    --accent: #8b7bff; --ok: #3ecf8e; --warn: #f0b849; --err: #f0616d; --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 24px; margin: 0 0 20px; font-weight: 600; letter-spacing: .02em; }
+  h2 { font-size: 13px; margin: 28px 0 10px; color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; display: flex; align-items: center; justify-content: space-between; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 10px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--panel2); color: var(--dim); white-space: nowrap; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pill.live { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.err { color: var(--err); }
+  .dim { color: var(--dim); } .small { font-size: 12px; }
+  .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
+  button, .btn { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; cursor: pointer; white-space: nowrap; flex: none; }
+  button:hover { border-color: #47505f; }
+  button.primary { background: #5b49d6; border-color: #5b49d6; color: #fff; font-weight: 600; }
+  button.danger { color: var(--err); }
+  button.ghost { background: none; border-color: transparent; color: var(--dim); padding: 4px 8px; }
+  button.ghost:hover { color: var(--text); }
+  input, select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; width: 100%; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  label { display: block; font-size: 12px; color: var(--dim); margin-bottom: 4px; }
+  .field { margin-bottom: 12px; }
+  .copy { display: flex; gap: 6px; }
+  .copy input { font-family: Consolas, monospace; font-size: 13px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 640px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+  .switch { position: relative; width: 42px; height: 24px; flex: none; }
+  .switch input { opacity: 0; width: 100%; height: 100%; position: absolute; margin: 0; cursor: pointer; z-index: 1; }
+  .switch span { position: absolute; inset: 0; background: #3a404c; border-radius: 99px; transition: background .15s; }
+  .switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .switch input:checked + span { background: var(--ok); }
+  .switch input:checked + span::after { transform: translateX(18px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .name { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .chip { font-size: 12px; background: var(--panel2); border-radius: 6px; padding: 2px 8px; color: var(--dim); }
+  .chip.mode { color: var(--accent); }
+  .msg { margin-top: 8px; font-size: 12px; color: var(--warn); word-break: break-all; }
+  .msg.err { color: var(--err); }
+  .empty { text-align: center; color: var(--dim); padding: 32px 16px; border: 1px dashed var(--line); border-radius: var(--radius); }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(680px, 94vw); max-height: 92vh; }
+  dialog::backdrop { background: rgba(0, 0, 0, .6); }
+  dialog form, dialog .body { padding: 20px; }
+  dialog h3 { margin: 0 0 16px; font-size: 18px; }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  @media (max-width: 640px) { .modes { grid-template-columns: 1fr; } }
+  .modes label { border: 1px solid var(--line); border-radius: 8px; padding: 10px; cursor: pointer; color: var(--text); font-size: 13px; margin: 0; }
+  .modes label b { display: block; margin-bottom: 2px; }
+  .modes label small { color: var(--dim); }
+  .modes input { position: absolute; opacity: 0; width: 0; }
+  .modes label:has(input:checked) { border-color: var(--accent); background: rgba(139, 123, 255, .1); }
+  .modes label:has(input:focus-visible) { outline: 2px solid var(--accent); }
+  table { width: 100%; border-collapse: collapse; }
+  th { font-size: 12px; color: var(--dim); font-weight: 400; text-align: left; padding: 0 4px 4px; }
+  td { padding: 3px 4px; }
+  td input, td select { padding: 4px 6px; min-width: 88px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; word-break: break-all; max-height: 60vh; overflow: auto; margin: 0; }
+  details { margin-top: 8px; } summary { cursor: pointer; color: var(--dim); font-size: 13px; }
+  .note { font-size: 12px; color: var(--dim); background: var(--panel2); border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>multitrack-relay</h1>
+
+  <h2>受信 (OBS などからここへ送る)</h2>
+  <div class="card">
+    <div class="row" style="margin-bottom:12px">
+      <span id="inPill" class="pill">…</span>
+      <span id="inInfo" class="dim small grow"></span>
+      <button id="btnSettings">受信設定</button>
+    </div>
+    <div class="grid2">
+      <div><label for="inUrl">サーバー</label>
+        <div class="copy"><input id="inUrl" readonly><button data-copy="inUrl">コピー</button></div></div>
+      <div><label for="inKey">ストリームキー</label>
+        <div class="copy"><input id="inKey" type="password" readonly><button id="keyShow" aria-label="キーを表示">表示</button><button data-copy="inKey">コピー</button></div></div>
+    </div>
+    <div id="inMsg" class="msg err" hidden></div>
+  </div>
+
+  <h2><span>配信先</span><button class="primary" id="btnAdd">＋ 配信先を追加</button></h2>
+  <div id="dests"></div>
+
+  <details>
+    <summary>システムログ</summary>
+    <pre id="sysLog" style="margin-top:8px"></pre>
+  </details>
+</main>
+
+<!-- 配信先の編集 -->
+<dialog id="dlgEdit">
+  <form method="dialog" id="formEdit">
+    <h3 id="editTitle">配信先</h3>
+    <div class="field"><label for="fName">名前</label><input id="fName" required maxlength="80"></div>
+
+    <div class="modes" role="radiogroup" aria-label="送り方">
+      <label><input type="radio" name="mode" value="twitch"><b>Twitch 自動</b><small>Enhanced Broadcasting。画質の段は Twitch が決める</small></label>
+      <label><input type="radio" name="mode" value="ladder"><b>マルチトラック (手動)</b><small>画質の段を自分で決めて eRTMP で送る</small></label>
+      <label><input type="radio" name="mode" value="copy"><b>そのまま転送</b><small>再エンコードなし。YouTube など</small></label>
+    </div>
+
+    <div id="secTwitch">
+      <div class="note">Twitch のストリームキーだけ入れれば、接続先と画質の段 (解像度・ビットレート) を Twitch の自動構成 API から取得します。チャンネルで Enhanced Broadcasting が使える必要があります。</div>
+    </div>
+
+    <div id="secUrl" class="field">
+      <label for="fPreset">送信先</label>
+      <div class="grid2">
+        <select id="fPreset" aria-label="サービスのプリセット">
+          <option value="">カスタム URL</option>
+          <option value="rtmp://live.twitch.tv/app">Twitch</option>
+          <option value="rtmp://a.rtmp.youtube.com/live2">YouTube</option>
+          <option value="rtmps://live-api-s.facebook.com:443/rtmp">Facebook</option>
+          <option value="rtmp://fa723fc1b171.global-contribute.live-video.net/sm">Kick (要確認)</option>
+        </select>
+        <input id="fUrl" placeholder="rtmp://example.com/app" aria-label="サーバー URL">
+      </div>
+    </div>
+    <div class="field"><label for="fKey">ストリームキー</label><input id="fKey" type="password" autocomplete="off"></div>
+
+    <div id="secEnc">
+      <div id="secLadder" class="field">
+        <label>画質の段 (上が主トラック。高画質な順に並べる)</label>
+        <table>
+          <thead><tr><th>幅</th><th>高さ</th><th>fps (0=入力)</th><th>kbps</th><th>プロファイル</th><th></th></tr></thead>
+          <tbody id="ladderRows"></tbody>
+        </table>
+        <div class="row" style="margin-top:6px">
+          <button type="button" id="btnRung">＋ 段を追加</button>
+          <button type="button" class="ghost" id="btnPreset3">1080p / 720p / 480p を入れる</button>
+        </div>
+      </div>
+      <div class="grid3">
+        <div class="field"><label for="fEncoder">エンコーダー</label><select id="fEncoder"></select></div>
+        <div class="field" id="wrapKeyint"><label for="fKeyint">キーフレーム間隔 (秒)</label><input id="fKeyint" type="number" min="1" max="10"></div>
+        <div class="field" id="wrapAudio"><label for="fAudio">音声 kbps</label><input id="fAudio" type="number" min="32" max="320"></div>
+      </div>
+      <label class="row" style="color:var(--text);font-size:13px;gap:8px"><input type="checkbox" id="fBpm" style="width:auto"> BPM (配信品質メトリクス) を各キーフレーム前に埋め込む — Twitch / IVS では必須</label>
+
+      <details id="secTwitchAdv">
+        <summary>Twitch 自動構成の詳細</summary>
+        <div class="grid2" style="margin-top:10px">
+          <div class="field"><label for="tMaxTracks">最大トラック数 (0=任せる)</label><input id="tMaxTracks" type="number" min="0" max="6"></div>
+          <div class="field"><label for="tMaxBitrate">合計ビットレート上限 kbps (0=任せる)</label><input id="tMaxBitrate" type="number" min="0"></div>
+          <div class="field"><label for="tClientName">クライアント名</label><input id="tClientName"></div>
+          <div class="field"><label for="tClientVersion">クライアントバージョン</label><input id="tClientVersion"></div>
+          <div class="field"><label for="tSchema">schema_version</label><input id="tSchema"></div>
+          <div class="field"><label for="tApi">API URL</label><input id="tApi"></div>
+        </div>
+        <label class="row" style="color:var(--text);font-size:13px;gap:8px"><input type="checkbox" id="tHevc" style="width:auto"> HEVC も受け入れる</label>
+      </details>
+    </div>
+
+    <div id="editErr" class="msg err" hidden></div>
+    <div class="actions">
+      <button type="button" class="danger" id="btnDelete" style="margin-right:auto">削除</button>
+      <button type="button" id="btnCancel">キャンセル</button>
+      <button type="submit" class="primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 受信設定 -->
+<dialog id="dlgSettings">
+  <form method="dialog" id="formSettings">
+    <h3>受信設定</h3>
+    <div class="grid3">
+      <div class="field"><label for="sPort">ポート</label><input id="sPort" type="number" min="1" max="65535" required></div>
+      <div class="field"><label for="sApp">アプリ名</label><input id="sApp" required pattern="[\w\-.]+"></div>
+      <div class="field"><label for="sKey">ストリームキー</label><input id="sKey" required pattern="[\w\-.]+"></div>
+    </div>
+    <div class="field"><label for="sFfmpeg">ffmpeg のパス</label><input id="sFfmpeg" required></div>
+    <div class="note">変更すると待ち受けを再起動します (受信中の配信は切れます)。</div>
+    <div class="actions"><button type="button" id="btnSetCancel">キャンセル</button><button type="submit" class="primary">保存</button></div>
+  </form>
+</dialog>
+
+<!-- ログ -->
+<dialog id="dlgLog">
+  <div class="body">
+    <h3 id="logTitle">ログ</h3>
+    <pre id="logBody"></pre>
+    <div class="actions"><button id="btnLogClose">閉じる</button></div>
+  </div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  for (const k of kids) e.append(k);
+  return e;
+};
+let S = null;      // サーバーの状態
+let editing = null; // 編集中の配信先 id (新規は null)
+let logId = null;
+
+async function call(method, path, body) {
+  const r = await fetch('/api/' + path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (j.destinations) { S = j; render(); }
+  return j;
+}
+
+const dur = (since) => {
+  if (!since) return '';
+  const s = Math.max(0, Math.floor((Date.now() - since) / 1000));
+  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, '0')).join(':');
+};
+const MODE = { twitch: 'Twitch 自動 (Enhanced Broadcasting)', ladder: 'マルチトラック (手動)', copy: 'そのまま転送' };
+const STATE = {
+  idle: ['停止', ''], waiting: ['受信待ち', ''], starting: ['接続中', 'warn'], live: ['配信中', 'live'],
+  retrying: ['再接続待ち', 'warn'], error: ['エラー', 'err'],
+};
+
+function render() {
+  const i = S.ingest;
+  const pill = $('inPill');
+  const map = { live: ['受信中', 'live'], listening: ['待ち受け中', ''], error: ['待ち受け失敗', 'err'], stopped: ['停止', ''] };
+  pill.textContent = map[i.state][0];
+  pill.className = 'pill ' + map[i.state][1];
+  $('inInfo').textContent = i.info
+    ? `${i.info.vcodec || ''} ${i.info.width}x${i.info.height} ${i.info.fps}fps / ${i.info.acodec || '音声なし'} ・ ${i.kbps} kbps ・ ${dur(i.since)}`
+    : 'OBS の「配信」設定でサービスを「カスタム」にして、下のサーバーとキーを入れてください';
+  const host = i.hosts[0];
+  if (document.activeElement !== $('inUrl')) $('inUrl').value = `rtmp://${host}:${i.port}/${i.app}`;
+  $('inKey').value = i.key;
+  $('inMsg').hidden = !i.message;
+  $('inMsg').textContent = i.message ? `待ち受けできません: ${i.message} (ポート ${i.port} を他のアプリが使っていないか確認)` : '';
+  $('sysLog').textContent = S.log.join('\n');
+
+  const box = $('dests');
+  box.replaceChildren();
+  if (!S.destinations.length) {
+    box.append(el('div', { className: 'empty', textContent: '配信先がまだありません。「＋ 配信先を追加」から Twitch や YouTube を登録してください。' }));
+  }
+  for (const d of S.destinations) {
+    const st = d.status;
+    const [label, cls] = STATE[st.state] || [st.state, ''];
+    const sw = el('label', { className: 'switch', title: '有効にすると受信開始に合わせて自動で配信します' },
+      el('input', { type: 'checkbox', checked: d.enabled, ariaLabel: `${d.name} を有効にする`,
+        onchange: (e) => call('PUT', 'destinations/' + d.id, { enabled: e.target.checked }).catch(alert) }),
+      el('span'));
+    const stats = st.stats ? `${st.stats.kbps} kbps ・ ${st.stats.fps} fps ・ ${st.stats.speed}x ・ ${dur(st.since)}` : '';
+    const head = el('div', { className: 'row' }, sw,
+      el('div', { className: 'grow' }, el('div', { className: 'name', textContent: d.name }), el('div', { className: 'dim small', textContent: stats })),
+      el('span', { className: 'pill ' + cls, textContent: label }),
+      el('button', { className: 'ghost', textContent: 'ログ', onclick: () => openLog(d) }),
+      el('button', { textContent: '編集', onclick: () => openEdit(d) }));
+    const chips = el('div', { className: 'chips' }, el('span', { className: 'chip mode', textContent: MODE[d.mode] }));
+    const active = ['starting', 'live', 'retrying'].includes(st.state);
+    const tracks = active && st.tracks.length ? st.tracks.map((t) => t.label)
+      : d.mode === 'ladder' ? d.ladder.map((r) => `${r.width}x${r.height} ${r.bitrate}kbps`) : [];
+    tracks.forEach((t, n) => chips.append(el('span', { className: 'chip', textContent: (tracks.length > 1 ? `#${n} ` : '') + t })));
+    if (active && st.encoder && st.encoder !== 'copy') chips.append(el('span', { className: 'chip', textContent: st.encoder }));
+    if (d.mode !== 'copy' && d.bpm) chips.append(el('span', { className: 'chip', textContent: 'BPM' }));
+    const card = el('div', { className: 'card' }, head, chips);
+    if (st.message && st.state !== 'live') card.append(el('div', { className: 'msg' + (st.state === 'error' ? ' err' : ''), textContent: st.message }));
+    box.append(card);
+  }
+  if (logId && $('dlgLog').open) refreshLog();
+}
+
+// ---- 配信先の編集 ----
+function rungRow(r = { width: 1280, height: 720, fps: 0, bitrate: 3000, profile: 'high' }) {
+  const inp = (k, min) => el('input', { type: 'number', value: r[k], min, required: true, ariaLabel: k });
+  const prof = el('select', { ariaLabel: 'プロファイル' }, ...['high', 'main', 'baseline'].map((p) => el('option', { value: p, textContent: p, selected: p === r.profile })));
+  const tr = el('tr', {}, el('td', {}, inp('width', 64)), el('td', {}, inp('height', 64)), el('td', {}, inp('fps', 0)), el('td', {}, inp('bitrate', 50)),
+    el('td', {}, prof), el('td', {}, el('button', { type: 'button', className: 'ghost', textContent: '✕', ariaLabel: 'この段を削除', onclick: () => tr.remove() })));
+  return tr;
+}
+function readLadder() {
+  return [...$('ladderRows').children].map((tr) => {
+    const [w, h, f, b] = [...tr.querySelectorAll('input')].map((i) => +i.value);
+    return { width: w, height: h, fps: f, bitrate: b, profile: tr.querySelector('select').value, bf: 0 };
+  });
+}
+function setLadder(list) { $('ladderRows').replaceChildren(...list.map(rungRow)); }
+const PRESET3 = [
+  { width: 1920, height: 1080, fps: 0, bitrate: 6000, profile: 'high' },
+  { width: 1280, height: 720, fps: 0, bitrate: 3000, profile: 'high' },
+  { width: 852, height: 480, fps: 30, bitrate: 1200, profile: 'main' },
+];
+
+function currentMode() { return document.querySelector('input[name=mode]:checked').value; }
+function applyMode() {
+  const m = currentMode();
+  $('secTwitch').hidden = m !== 'twitch';
+  $('secUrl').hidden = m === 'twitch';
+  $('secEnc').hidden = m === 'copy';
+  $('secLadder').hidden = m !== 'ladder';
+  $('wrapKeyint').hidden = $('wrapAudio').hidden = m !== 'ladder';
+  $('secTwitchAdv').hidden = m !== 'twitch';
+  $('fUrl').required = m !== 'twitch';
+}
+
+function openEdit(d) {
+  editing = d ? d.id : null;
+  d = d || { name: '', mode: 'twitch', url: '', key: '', encoder: 'auto', bpm: true, audioBitrate: 160, keyint: 2, ladder: PRESET3,
+    twitch: { apiUrl: 'https://ingest.twitch.tv/api/v3/GetClientConfiguration', schemaVersion: '2024-06-04', clientName: 'multitrack-relay', clientVersion: '0.1.0', maxTracks: 0, maxBitrate: 0, allowHevc: false } };
+  $('editTitle').textContent = editing ? '配信先を編集' : '配信先を追加';
+  $('btnDelete').hidden = !editing;
+  $('fName').value = d.name;
+  document.querySelector(`input[name=mode][value=${d.mode}]`).checked = true;
+  $('fUrl').value = d.url; $('fKey').value = d.key;
+  $('fPreset').value = [...$('fPreset').options].some((o) => o.value === d.url) ? d.url : '';
+  $('fKeyint').value = d.keyint; $('fAudio').value = d.audioBitrate; $('fBpm').checked = d.bpm;
+  setLadder(d.ladder.length ? d.ladder : PRESET3);
+  const enc = $('fEncoder');
+  enc.replaceChildren(el('option', { value: 'auto', textContent: '自動 (GPU 優先)' }),
+    ...S.encoders.map((e) => el('option', { value: e, textContent: e })));
+  if (d.encoder !== 'auto' && !S.encoders.includes(d.encoder)) enc.append(el('option', { value: d.encoder, textContent: d.encoder + ' (この PC では使えません)' }));
+  enc.value = d.encoder;
+  const t = d.twitch;
+  $('tMaxTracks').value = t.maxTracks; $('tMaxBitrate').value = t.maxBitrate; $('tClientName').value = t.clientName;
+  $('tClientVersion').value = t.clientVersion; $('tSchema').value = t.schemaVersion; $('tApi').value = t.apiUrl; $('tHevc').checked = t.allowHevc;
+  $('editErr').hidden = true;
+  applyMode();
+  $('dlgEdit').showModal();
+}
+
+document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', () => {
+  applyMode();
+  $('fBpm').checked = currentMode() === 'twitch';
+}));
+$('fPreset').onchange = (e) => { if (e.target.value) $('fUrl').value = e.target.value; };
+$('fUrl').oninput = () => { $('fPreset').value = ''; };
+$('btnRung').onclick = () => { if ($('ladderRows').children.length < 6) $('ladderRows').append(rungRow()); };
+$('btnPreset3').onclick = () => setLadder(PRESET3);
+$('btnAdd').onclick = () => openEdit(null);
+$('btnCancel').onclick = () => $('dlgEdit').close();
+$('btnDelete').onclick = async () => {
+  if (!confirm('この配信先を削除しますか？ (配信中なら止まります)')) return;
+  await call('DELETE', 'destinations/' + editing).catch(alert);
+  $('dlgEdit').close();
+};
+$('formEdit').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const mode = currentMode();
+  const body = {
+    name: $('fName').value, mode, url: $('fUrl').value, key: $('fKey').value, encoder: $('fEncoder').value, bpm: $('fBpm').checked,
+    audioBitrate: +$('fAudio').value, keyint: +$('fKeyint').value, ladder: readLadder(),
+    twitch: { maxTracks: +$('tMaxTracks').value, maxBitrate: +$('tMaxBitrate').value, clientName: $('tClientName').value,
+      clientVersion: $('tClientVersion').value, schemaVersion: $('tSchema').value, apiUrl: $('tApi').value, allowHevc: $('tHevc').checked },
+  };
+  try {
+    if (mode === 'ladder' && !body.ladder.length) throw new Error('画質の段を 1 つ以上入れてください');
+    if (mode === 'twitch' && !body.key) throw new Error('ストリームキーを入れてください');
+    await (editing ? call('PUT', 'destinations/' + editing, body) : call('POST', 'destinations', body));
+    $('dlgEdit').close();
+  } catch (e) { $('editErr').textContent = e.message; $('editErr').hidden = false; }
+};
+
+// ---- 受信設定 ----
+$('btnSettings').onclick = () => {
+  $('sPort').value = S.ingest.port; $('sApp').value = S.ingest.app; $('sKey').value = S.ingest.key; $('sFfmpeg').value = S.ffmpegPath;
+  $('dlgSettings').showModal();
+};
+$('btnSetCancel').onclick = () => $('dlgSettings').close();
+$('formSettings').onsubmit = async (ev) => {
+  ev.preventDefault();
+  await call('PUT', 'settings', { port: +$('sPort').value, app: $('sApp').value, key: $('sKey').value, ffmpegPath: $('sFfmpeg').value }).catch(alert);
+  $('dlgSettings').close();
+};
+$('keyShow').onclick = () => {
+  const k = $('inKey'); k.type = k.type === 'password' ? 'text' : 'password';
+  $('keyShow').textContent = k.type === 'password' ? '表示' : '隠す';
+};
+document.querySelectorAll('[data-copy]').forEach((b) => b.onclick = async () => {
+  await navigator.clipboard.writeText($(b.dataset.copy).value);
+  b.textContent = 'コピー済み'; setTimeout(() => (b.textContent = 'コピー'), 1200);
+});
+
+// ---- ログ ----
+async function refreshLog() {
+  try {
+    const { log } = await call('GET', `destinations/${logId}/log`);
+    const pre = $('logBody');
+    const bottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+    pre.textContent = log.join('\n') || '(まだ何もありません)';
+    if (bottom) pre.scrollTop = pre.scrollHeight;
+  } catch { /* 削除済み */ }
+}
+function openLog(d) { logId = d.id; $('logTitle').textContent = `ログ: ${d.name}`; $('logBody').textContent = ''; $('dlgLog').showModal(); refreshLog(); }
+$('btnLogClose').onclick = () => { $('dlgLog').close(); logId = null; };
+
+// ---- 状態の購読 ----
+function connect() {
+  const es = new EventSource('/api/events');
+  es.onmessage = (m) => { S = JSON.parse(m.data); render(); };
+  es.onerror = () => { $('inPill').textContent = 'サーバーに接続できません'; $('inPill').className = 'pill err'; };
+}
+connect();
+</script>
+</body>
+</html>
